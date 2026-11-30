@@ -46,7 +46,7 @@ public:
   For a secondary computer it also means disabling the computer saver if
   synchronizing it and preparing to synthesize events.
   */
-  void enable();
+  void enable(bool enableClipboard = true);
 
   //! Deactivate computer
   /*!

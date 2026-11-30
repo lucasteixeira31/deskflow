@@ -94,7 +94,7 @@ Computer::~Computer()
   LOG_DEBUG("closed display");
 }
 
-void Computer::enable()
+void Computer::enable(bool enableClipboard)
 {
   assert(!m_enabled);
 
@@ -103,7 +103,7 @@ void Computer::enable()
   m_computer->enable();
   if (m_isPrimary) {
     enablePrimary();
-  } else {
+  } else if (enableClipboard) {
     enableSecondary();
   }
 
