@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2025 Chris Rizzitello <sithlord48@gmail.com>
  * SPDX-FileCopyrightText: (C) 2016 Synergy App Ltd
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -181,6 +182,69 @@ void KeyMapTests::mapkey()
   desiredMask = KeyModifierControl;
   result = keyMap.mapKey(strokes, kKeySetModifiers, 1, activeModifiers, currentState, desiredMask, false, "en");
   QVERIFY(result == nullptr);
+}
+
+void KeyMapTests::preserveLocalCapsLock_defaultsOff()
+{
+  KeyMap keyMap;
+  QVERIFY(!keyMap.m_preserveCapsLock);
+  keyMap.preserveLocalCapsLock();
+  QVERIFY(keyMap.m_preserveCapsLock);
+}
+
+void KeyMapTests::preserveLocalCapsLock_swapPreservesFlag()
+{
+  KeyMap preserved;
+  KeyMap ordinary;
+  preserved.preserveLocalCapsLock();
+  preserved.swap(ordinary);
+  QVERIFY(!preserved.m_preserveCapsLock);
+  QVERIFY(ordinary.m_preserveCapsLock);
+}
+
+void KeyMapTests::findBestKey_preserveCapsLockRejectsCapsOnlyChange()
+{
+  KeyMap::KeyEntryList entries;
+  KeyMap::KeyItem item;
+  item.m_sensitive = KeyModifierCapsLock;
+  entries.push_back({item});
+
+  KeyMap ordinary;
+  QCOMPARE(ordinary.findBestKey(entries, KeyModifierCapsLock), 0);
+
+  KeyMap preserved;
+  preserved.preserveLocalCapsLock();
+  QCOMPARE(preserved.findBestKey(entries, KeyModifierCapsLock), -1);
+}
+
+void KeyMapTests::keysForModifierState_preserveCapsLockDoesNotFlipCaps()
+{
+  KeyMap::KeyItem dummy;
+  dummy.m_id = 'a';
+  dummy.m_button = 'a';
+
+  KeyMap::ModifierToKeys activeModifiers;
+  KeyMap::Keystrokes keystrokes;
+  KeyModifierMask currentState = 0;
+
+  KeyMap ordinary;
+  ordinary.addKeyEntry(dummy);
+  ordinary.finish();
+  QVERIFY(!ordinary.keysForModifierState(
+      0, 0, activeModifiers, currentState, KeyModifierCapsLock, KeyModifierCapsLock, 0, keystrokes
+  ));
+
+  activeModifiers.clear();
+  keystrokes.clear();
+  currentState = 0;
+  KeyMap preserved;
+  preserved.addKeyEntry(dummy);
+  preserved.finish();
+  preserved.preserveLocalCapsLock();
+  QVERIFY(preserved.keysForModifierState(
+      0, 0, activeModifiers, currentState, KeyModifierCapsLock, KeyModifierCapsLock, 0, keystrokes
+  ));
+  QCOMPARE(currentState, static_cast<KeyModifierMask>(0));
 }
 
 void KeyMapTests::parseModifiers_plusKey_keepsPlusAsKey()

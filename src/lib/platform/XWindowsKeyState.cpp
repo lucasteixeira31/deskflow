@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2003 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -202,8 +203,34 @@ void XWindowsKeyState::pollPressedKeys(KeyButtonSet &pressedKeys) const
   }
 }
 
+bool XWindowsKeyState::isIgnoredKey(KeyID id, KeyModifierMask mask) const
+{
+  return id != kKeyCapsLock && KeyState::isIgnoredKey(id, mask);
+}
+
+void XWindowsKeyState::refreshCapsLock()
+{
+  auto &state = getActiveModifiersRValue();
+  state = (state & ~KeyModifierCapsLock) | (pollActiveModifiers() & KeyModifierCapsLock);
+}
+
+void XWindowsKeyState::fakeKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
+{
+  refreshCapsLock();
+  KeyState::fakeKeyDown(id, mask, button, lang);
+}
+
+bool XWindowsKeyState::fakeKeyRepeat(
+    KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang
+)
+{
+  refreshCapsLock();
+  return KeyState::fakeKeyRepeat(id, mask, count, button, lang);
+}
+
 void XWindowsKeyState::getKeyMap(deskflow::KeyMap &keyMap)
 {
+  keyMap.preserveLocalCapsLock();
   // get autorepeat info.  we must use the global_auto_repeat told to
   // us because it may have modified by deskflow.
   int oldGlobalAutoRepeat = m_keyboardState.global_auto_repeat;
@@ -630,6 +657,9 @@ void XWindowsKeyState::updateKeysymMapXKB(deskflow::KeyMap &keyMap)
       // set modifiers the item is sensitive to
       item.m_sensitive = type->mods.mask;
 
+      const unsigned int shiftAndLock = ShiftMask | LockMask;
+      bool hasShiftAndLock = false;
+
       // iterate over all shift levels for the button (including none)
       for (int j = -1; j < type->map_count; ++j) {
         const XkbKTMapEntryRec *mapEntry = ((j == -1) ? &defMapEntry : type->map + j);
@@ -640,6 +670,7 @@ void XWindowsKeyState::updateKeysymMapXKB(deskflow::KeyMap &keyMap)
 
         // set required modifiers for this item
         item.m_required = mapEntry->mods.mask;
+        hasShiftAndLock = hasShiftAndLock || item.m_required == shiftAndLock;
         if ((item.m_required & LockMask) != 0 && j != -1 && type->preserve != nullptr &&
             (type->preserve[j].mask & LockMask) != 0) {
           // sensitive caps lock and we preserve caps-lock.
@@ -769,6 +800,24 @@ void XWindowsKeyState::updateKeysymMapXKB(deskflow::KeyMap &keyMap)
         keyMap.addKeyEntry(item);
         if (group == 0) {
           m_keyCodeFromKey.insert(std::make_pair(item.m_id, keycode));
+        }
+      }
+
+      // XKB may use the default level for Shift+Caps without recording an
+      // explicit map entry. Include that combination in the reverse map.
+      if (!hasShiftAndLock && (type->mods.mask & shiftAndLock) == shiftAndLock) {
+        unsigned int consumed = 0;
+        KeySym keysym = NoSymbol;
+        if (XkbTranslateKeyCode(m_xkb, keycode, XkbBuildCoreState(shiftAndLock, eGroup), &consumed, &keysym)) {
+          auto shiftedLocked = item;
+          shiftedLocked.m_id = XDGKeyUtil::mapKeySymToKeyID(keysym);
+          shiftedLocked.m_required = shiftAndLock;
+          shiftedLocked.m_sensitive = type->mods.mask;
+          shiftedLocked.m_generates = 0;
+          shiftedLocked.m_lock = false;
+          if (shiftedLocked.m_id != kKeyNone) {
+            keyMap.addKeyEntry(shiftedLocked);
+          }
         }
       }
     }

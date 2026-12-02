@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2005 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -124,6 +125,15 @@ public:
 
   //! Swap with another \c KeyMap
   virtual void swap(KeyMap &) noexcept;
+
+  /**
+   * @brief Preserve the current Caps Lock state while resolving ordinary keys.
+   * @note This map policy is independent of global Caps Lock negotiation.
+   */
+  void preserveLocalCapsLock() noexcept
+  {
+    m_preserveCapsLock = true;
+  }
 
   //! Add a key entry
   /*!
@@ -455,6 +465,7 @@ private:
 
   // KeyID info
   KeyIDMap m_keyIDMap;
+  bool m_preserveCapsLock = false;
   int32_t m_numGroups;
   ModifierToKeyTable m_modifierKeys;
 

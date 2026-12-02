@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2005 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -39,6 +40,7 @@ void KeyMap::swap(KeyMap &x) noexcept
 {
   m_keyIDMap.swap(x.m_keyIDMap);
   m_modifierKeys.swap(x.m_modifierKeys);
+  std::swap(m_preserveCapsLock, x.m_preserveCapsLock);
   m_halfDuplex.swap(x.m_halfDuplex);
   m_halfDuplexMods.swap(x.m_halfDuplexMods);
   auto tmp1 = m_numGroups;
@@ -241,6 +243,11 @@ const KeyMap::KeyItem *KeyMap::mapKey(
   } else if (id == kKeyPrevGroup) {
     keys.push_back(Keystroke(-1, false, false));
     return nullptr;
+  }
+
+  // With an X11 map, only an explicit Caps Lock key may change the lock.
+  if (m_preserveCapsLock) {
+    desiredMask = (desiredMask & ~KeyModifierCapsLock) | (currentState & KeyModifierCapsLock);
   }
 
   const KeyItem *item;
@@ -503,8 +510,12 @@ const KeyMap::KeyItem *KeyMap::mapCommandKey(
       // modifiers, when synthesizing this button.
       const auto &item = entry.back();
       KeyModifierMask desiredShiftMask = KeyModifierShift & desiredMask;
+      const bool capsSensitive = m_preserveCapsLock && (item.m_sensitive & KeyModifierCapsLock) != 0;
       KeyModifierMask requiredIgnoreShiftMask = item.m_required & ~KeyModifierShift;
-      if ((item.m_required & desiredShiftMask) == (item.m_sensitive & desiredShiftMask) &&
+      if (capsSensitive) {
+        requiredIgnoreShiftMask &= ~KeyModifierCapsLock;
+      }
+      if ((capsSensitive || (item.m_required & desiredShiftMask) == (item.m_sensitive & desiredShiftMask)) &&
           ((requiredIgnoreShiftMask & desiredMask) == requiredIgnoreShiftMask)) {
         LOG_VERBOSE("found key in group %d", effectiveGroup);
         keyItem = &item;
@@ -655,6 +666,9 @@ int32_t KeyMap::findBestKey(const KeyEntryList &entryList, KeyModifierMask desir
   for (int32_t i = 0; i < (int32_t)entryList.size(); ++i) {
     const KeyItem &item = entryList[i].back();
     KeyModifierMask change = ((item.m_required ^ desiredState) & item.m_sensitive);
+    if (m_preserveCapsLock && (change & KeyModifierCapsLock) != 0) {
+      continue;
+    }
     int32_t n = getNumModifiers(change);
     if (n < bestCount) {
       bestCount = n;
@@ -818,6 +832,9 @@ bool KeyMap::keysForModifierState(
   // to work if the key itself is a modifier (the numlock toggle can
   // interfere) so we don't try to match at all.
   flipMask &= ~notRequiredMask;
+  if (m_preserveCapsLock) {
+    flipMask &= ~KeyModifierCapsLock;
+  }
   LOG(
       (CLOG_VERBOSE "flip: %04x (%04x vs %04x in %04x - %04x)", flipMask, currentState, requiredState,
        sensitiveMask & 0xffffu, notRequiredMask & 0xffffu)
