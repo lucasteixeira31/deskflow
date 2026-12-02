@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2003 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -441,6 +442,16 @@ void Computer::disableSecondary()
 void Computer::enterPrimary() const
 {
   // do nothing
+}
+
+bool Computer::readCapsLock(bool &enabled) const
+{
+  return m_computer->readCapsLock(enabled);
+}
+
+bool Computer::lockCapsLock(bool enabled)
+{
+  return m_computer->lockCapsLock(enabled);
 }
 
 void Computer::enterSecondary(KeyModifierMask) const

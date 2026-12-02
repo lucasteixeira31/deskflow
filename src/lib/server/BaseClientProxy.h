@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -22,6 +23,11 @@ public:
   */
   explicit BaseClientProxy(const std::string &name);
   ~BaseClientProxy() override = default;
+
+  //! Publish lock state when supported; legacy proxies intentionally do nothing.
+  virtual void sendGlobalCaps(bool)
+  {
+  }
 
   //! @name manipulators
   //@{

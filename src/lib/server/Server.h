@@ -1,6 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
- * SPDX-FileCopyrightText: (C) 2025 Deskflow Developers
+ * SPDX-FileCopyrightText: (C) 2025, 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -160,6 +160,12 @@ public:
   destroyed when the client disconnects or is disconnected.
   */
   void adoptClient(BaseClientProxy *client);
+  //! Read the authoritative local lock state; false means it is unavailable.
+  bool readGlobalCaps(bool &) const;
+  //! Apply a proposed state and publish only after local application succeeds.
+  bool synchronizeCapsLock(bool);
+  //! Publish state through per-client negotiation gates, without altering the lock.
+  void publishCapsLock(bool);
 
   //! Disconnect clients
   /*!

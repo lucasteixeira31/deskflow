@@ -1,6 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
- * SPDX-FileCopyrightText: (C) 2025 Deskflow Developers
+ * SPDX-FileCopyrightText: (C) 2025, 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -41,6 +41,23 @@ public:
   and hiding the cursor.
   */
   virtual void enable() = 0;
+
+  /**
+   * @brief Query the platform lock state when supported.
+   * @return False by default; this is not a valid Caps Lock OFF observation.
+   */
+  virtual bool readCapsLock(bool &) const
+  {
+    return false;
+  }
+  /**
+   * @brief Request a platform lock state when supported.
+   * @return False by default, so unsupported platforms cannot complete negotiation.
+   */
+  virtual bool lockCapsLock(bool)
+  {
+    return false;
+  }
 
   //! Disable computer
   /*!

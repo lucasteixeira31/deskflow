@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2025 Deskflow Developers.
  * SPDX-FileCopyrightText: (C) 2012 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
@@ -120,6 +121,15 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
     m_primaryClient->fakeInputEnd();
   });
 
+  for (auto type : {EventTypes::CapsLockOn, EventTypes::CapsLockOff}) {
+    m_events->addHandler(type, m_computer->getEventTarget(), [this](const auto &) {
+      bool current = false;
+      if (m_computer->readCapsLock(current)) {
+        publishCapsLock(current);
+      }
+    });
+  }
+
   // add connection
   addClient(m_primaryClient);
 
@@ -152,6 +162,9 @@ Server::Server(ServerConfig &config, PrimaryClient *primaryClient, deskflow::Com
 
 Server::~Server()
 {
+  for (auto type : {EventTypes::CapsLockOn, EventTypes::CapsLockOff}) {
+    m_events->removeHandler(type, m_computer->getEventTarget());
+  }
   // remove event handlers and timers
   using enum EventTypes;
   m_events->removeHandler(KeyStateKeyDown, m_inputFilter);
@@ -240,6 +253,27 @@ bool Server::setConfig(const ServerConfig &config)
   }
 
   return true;
+}
+
+bool Server::readGlobalCaps(bool &enabled) const
+{
+  return m_computer->readCapsLock(enabled);
+}
+
+bool Server::synchronizeCapsLock(bool enabled)
+{
+  if (!m_computer->lockCapsLock(enabled)) {
+    return false;
+  }
+  publishCapsLock(enabled);
+  return true;
+}
+
+void Server::publishCapsLock(bool enabled)
+{
+  for (const auto &[name, client] : m_clients) {
+    client->sendGlobalCaps(enabled);
+  }
 }
 
 void Server::adoptClient(BaseClientProxy *client)

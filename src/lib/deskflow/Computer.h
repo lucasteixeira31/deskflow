@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -265,6 +266,17 @@ public:
   operating system.
   */
   KeyModifierMask pollActiveModifiers() const;
+
+  /**
+   * @brief Query Caps Lock without synthesizing a key event.
+   * @return True if the output argument contains a valid state; false if unavailable.
+   */
+  bool readCapsLock(bool &) const;
+  /**
+   * @brief Set Caps Lock to the requested state without toggling an ordinary key.
+   * @return True if the requested state is confirmed, false on failure or lack of support.
+   */
+  bool lockCapsLock(bool);
 
   //@}
 

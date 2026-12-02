@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
 # SPDX-FileCopyrightText: 2025 Chris Rizzitello <sithlord48@gmail.com>
 # SPDX-License-Identifier: MIT
 
@@ -65,3 +66,10 @@ path = [
 ]
 SPDX-FileCopyrightText = "Deskflow Developers"
 SPDX-License-Identifier = "GPL-2.0-only WITH LicenseRef-OpenSSL-Exception"
+
+# Explicit attribution for the documentation updated with the 1.9 extension.
+[[annotations]]
+path = "docs/dev/protocol_reference.md"
+precedence = "override"
+SPDX-FileCopyrightText = "(C) 2026 Deskflow Developers"
+SPDX-License-Identifier = "MIT"

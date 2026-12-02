@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -8,6 +9,8 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
+#include <string_view>
 /**
  * @file ProtocolTypes.h
  * @brief Deskflow Network Protocol Specification and Implementation
@@ -45,7 +48,23 @@ static const int16_t kProtocolMajorVersion = 1;
  * @note When incrementing the minor version, the Deskflow application version should also increment
  * @since Protocol version 1.0
  */
-static const int16_t kProtocolMinorVersion = 8;
+static const int16_t kProtocolMinorVersion = 9;
+inline constexpr uint32_t GlobalCapsCapabilityVersion = 1;
+
+/**
+ * @brief Test explicit process opt-in for the experimental Caps Lock extension.
+ * @return True only for DESKFLOW_SYNCFIX_GLOBAL_CAPS with the exact value "1".
+ * @note Both peers must opt in and negotiate; the base protocol is 1.9.
+ */
+inline bool globalCapsOptedIn()
+{
+  const auto *enabled = std::getenv("DESKFLOW_SYNCFIX_GLOBAL_CAPS");
+  return enabled && std::string_view(enabled) == "1";
+}
+
+inline constexpr auto MsgCapsAccept = "XCAC%4i";
+inline constexpr auto MsgCapsProposal = "XCPS%1i%4i";
+inline constexpr auto MsgCapsState = "XCST%1i%4i";
 
 /**
  * @brief Default TCP port for Deskflow connections

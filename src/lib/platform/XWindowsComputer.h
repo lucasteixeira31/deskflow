@@ -1,6 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
- * SPDX-FileCopyrightText: (C) 2025 Deskflow Developers
+ * SPDX-FileCopyrightText: (C) 2025, 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -30,6 +30,17 @@ class XWindowsComputer : public PlatformComputer
 public:
   XWindowsComputer(const char *displayName, bool isPrimary, IEventQueue *events);
   ~XWindowsComputer() override;
+
+  /**
+   * @brief Query Caps Lock without synthesizing a key event.
+   * @return True if the output argument contains a valid state; false if unavailable.
+   */
+  bool readCapsLock(bool &) const override;
+  /**
+   * @brief Set Caps Lock to the requested state without toggling an ordinary key.
+   * @return True if the requested state is confirmed, false on failure or lack of support.
+   */
+  bool lockCapsLock(bool) override;
 
   //! @name manipulators
   //@{
@@ -165,6 +176,7 @@ private:
 
   // true if computer is being used as a primary computer, false otherwise
   bool m_isPrimary;
+  bool m_lastCapsLock = false;
 
   Display *m_display = nullptr;
   Window m_root = None;

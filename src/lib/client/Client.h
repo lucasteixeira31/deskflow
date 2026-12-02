@@ -131,6 +131,13 @@ public:
   Notifies the client that the connection handshake has completed.
   */
   virtual void handshakeComplete();
+  /**
+   * @brief Apply an authoritative lock state for the current proposal sequence.
+   * @param enabled Desired Caps Lock state.
+   * @param ack Last local proposal acknowledged by the server (zero initially).
+   * @note States received before readiness or for a different sequence are ignored.
+   */
+  void receiveCapsLock(bool enabled, uint32_t ack);
 
   //@}
   //! @name accessors
@@ -228,6 +235,9 @@ private:
   EventQueueTimer *m_timer = nullptr;
   ServerProxy *m_server = nullptr;
   bool m_ready = false;
+  bool m_globalCapsOffered = false;
+  bool m_globalCapsReady = false;
+  uint32_t m_capsSequence = 0;
   bool m_active = false;
   bool m_suspended = false;
   bool m_connectOnResume = false;

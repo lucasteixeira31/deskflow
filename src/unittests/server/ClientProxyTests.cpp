@@ -1,5 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
+ * SPDX-FileCopyrightText: (C) 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2026 Synergy App Ltd
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
  */
@@ -14,6 +15,8 @@
 #include "server/ClientProxy1_6.h"
 #include "server/ClientProxy1_7.h"
 #include "server/ClientProxy1_8.h"
+#include "server/ClientProxy1_9.h"
+#include <QScopeGuard>
 
 #include <memory>
 #include <string>
@@ -120,6 +123,9 @@ std::unique_ptr<ClientProxy> makeProxy(int minor, deskflow::IStream *stream, IEv
   case 8:
     proxy = std::make_unique<ClientProxy1_8>("client", stream, server, events);
     break;
+  case 9:
+    proxy = std::make_unique<ClientProxy1_9>("client", stream, server, events);
+    break;
   default:
     break;
   }
@@ -166,6 +172,7 @@ void ClientProxyTests::keyDown_data()
   QTest::newRow("1.6") << 6 << "DKDN" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.7") << 7 << "DKDN" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.8") << 8 << "DKDL" + QByteArray::fromHex("0061 0000 001e 00000002") + "en";
+  QTest::newRow("1.9") << 9 << "DKDL" + QByteArray::fromHex("0061 0000 001e 00000002") + "en";
 }
 
 void ClientProxyTests::keyDown()
@@ -188,6 +195,7 @@ void ClientProxyTests::keyRepeat_data()
   QTest::newRow("1.6") << 6 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e");
   QTest::newRow("1.7") << 7 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e");
   QTest::newRow("1.8") << 8 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e 00000002") + "en";
+  QTest::newRow("1.9") << 9 << "DKRP" + QByteArray::fromHex("0061 0000 0003 001e 00000002") + "en";
 }
 
 void ClientProxyTests::keyRepeat()
@@ -210,6 +218,7 @@ void ClientProxyTests::keyUp_data()
   QTest::newRow("1.6") << 6 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.7") << 7 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
   QTest::newRow("1.8") << 8 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
+  QTest::newRow("1.9") << 9 << "DKUP" + QByteArray::fromHex("0061 0000 001e");
 }
 
 void ClientProxyTests::keyUp()
@@ -220,6 +229,41 @@ void ClientProxyTests::keyUp()
   ProxyUnderTest test(minor);
   test.proxy->keyUp(kKey, kMask, kButton);
   QCOMPARE(test.stream->take(), expected);
+}
+
+void ClientProxyTests::setOptions_withoutCapsAgreement_noCapability_data()
+{
+  QTest::addColumn<int>("minor");
+  QTest::addColumn<bool>("optedIn");
+  QTest::newRow("1.6-off") << 6 << false;
+  QTest::newRow("1.6-on") << 6 << true;
+  QTest::newRow("1.7-off") << 7 << false;
+  QTest::newRow("1.7-on") << 7 << true;
+  QTest::newRow("1.8-off") << 8 << false;
+  QTest::newRow("1.8-on") << 8 << true;
+  QTest::newRow("1.9-off") << 9 << false;
+}
+
+void ClientProxyTests::setOptions_withoutCapsAgreement_noCapability()
+{
+  QFETCH(int, minor);
+  QFETCH(bool, optedIn);
+  const auto previous = qgetenv("DESKFLOW_SYNCFIX_GLOBAL_CAPS");
+  const bool wasSet = qEnvironmentVariableIsSet("DESKFLOW_SYNCFIX_GLOBAL_CAPS");
+  const auto restore = qScopeGuard([&] {
+    if (wasSet) {
+      qputenv("DESKFLOW_SYNCFIX_GLOBAL_CAPS", previous);
+    } else {
+      qunsetenv("DESKFLOW_SYNCFIX_GLOBAL_CAPS");
+    }
+  });
+  qputenv("DESKFLOW_SYNCFIX_GLOBAL_CAPS", optedIn ? "1" : "0");
+  ProxyUnderTest test(minor);
+  test.proxy->setOptions({});
+  const auto bytes = test.stream->take();
+  QVERIFY(bytes.startsWith("DSOP"));
+  QVERIFY(!bytes.contains("XCPL"));
+  QVERIFY(!bytes.contains("XCST"));
 }
 
 QTEST_MAIN(ClientProxyTests)

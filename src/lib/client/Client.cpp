@@ -14,6 +14,7 @@
 #include "client/ServerProxy.h"
 #include "client/ServerProxy1_7.h"
 #include "client/ServerProxy1_8.h"
+#include "client/ServerProxy1_9.h"
 #include "common/NetworkProtocol.h"
 #include "common/Settings.h"
 #include "deskflow/Clipboard.h"
@@ -166,12 +167,28 @@ void Client::refuseConnection(deskflow::core::ConnectionRefusal reason, const ch
   }
 }
 
+void Client::receiveCapsLock(bool enabled, uint32_t ack)
+{
+  if (!m_ready || ack != m_capsSequence) {
+    return;
+  }
+  if (m_computer->lockCapsLock(enabled)) {
+    m_globalCapsReady = true;
+  }
+}
+
 void Client::handshakeComplete()
 {
   m_ready = true;
   m_computer->enable();
   if (m_relativeMouseMoves && !m_hasRelativeRestorePosition) {
     saveRelativeRestorePosition();
+  }
+  if (m_globalCapsOffered && m_server != nullptr && m_server->supportsGlobalCaps() && globalCapsOptedIn()) {
+    bool current = false;
+    if (m_computer->readCapsLock(current)) {
+      m_server->acceptGlobalCaps();
+    }
   }
   sendEvent(EventTypes::ClientConnected);
 }
@@ -270,12 +287,16 @@ void Client::setClipboardDirty(ClipboardID, bool)
 
 void Client::keyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang)
 {
-  m_computer->keyDown(id, mask, button, lang);
+  if (!m_globalCapsReady || id != kKeyCapsLock) {
+    m_computer->keyDown(id, mask, button, lang);
+  }
 }
 
 void Client::keyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang)
 {
-  m_computer->keyRepeat(id, mask, count, button, lang);
+  if (!m_globalCapsReady || id != kKeyCapsLock) {
+    m_computer->keyRepeat(id, mask, count, button, lang);
+  }
 }
 
 void Client::keyUp(KeyID id, KeyModifierMask mask, KeyButton button)
@@ -325,6 +346,16 @@ void Client::setOptions(const OptionsList &options)
   if (options.size() % 2 != 0) {
     LOG_ERR("options are the incorrect size, can not process them");
     return;
+  }
+
+  if (!m_ready) {
+    m_globalCapsOffered = false;
+    for (size_t index = 0; index < options.size(); index += 2) {
+      if (m_server != nullptr && m_server->supportsGlobalCaps() && options[index] == OptionGlobalCapsCapability) {
+        m_globalCapsOffered = options[index + 1] == GlobalCapsCapabilityVersion;
+        break;
+      }
+    }
   }
 
   for (auto index = options.begin(); index != options.end(); ++index) {
@@ -482,12 +513,27 @@ bool Client::setupComputer(int16_t protocolMinor)
     break;
   case 8:
     m_server = new ServerProxy1_8(this, m_stream, m_events);
+    LOG_INFO("negotiated protocol 1.8; selected ServerProxy1_8");
+    break;
+  case 9:
+    m_server = new ServerProxy1_9(this, m_stream, m_events);
+    LOG_INFO("negotiated protocol 1.9; selected ServerProxy1_9");
     break;
   default:
     break;
   }
 
   if (m_server != nullptr) {
+    for (auto type : {EventTypes::CapsLockOn, EventTypes::CapsLockOff}) {
+      m_events->addHandler(type, getEventTarget(), [this, type](const auto &) {
+        if (m_globalCapsReady) {
+          if (++m_capsSequence == 0) {
+            ++m_capsSequence;
+          }
+          m_server->proposeCapsLock(type == EventTypes::CapsLockOn, m_capsSequence);
+        }
+      });
+    }
     m_events->addHandler(EventTypes::ComputerShapeChanged, getEventTarget(), [this](const auto &) {
       handleShapeChanged();
     });
@@ -539,6 +585,12 @@ void Client::cleanupConnection()
 
 void Client::cleanupComputer()
 {
+  m_globalCapsReady = false;
+  m_globalCapsOffered = false;
+  m_capsSequence = 0;
+  for (auto type : {EventTypes::CapsLockOn, EventTypes::CapsLockOff}) {
+    m_events->removeHandler(type, getEventTarget());
+  }
   if (m_server != nullptr) {
     if (m_ready) {
       m_computer->disable();

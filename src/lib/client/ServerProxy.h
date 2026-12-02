@@ -1,6 +1,6 @@
 /*
  * Deskflow -- mouse and keyboard sharing utility
- * SPDX-FileCopyrightText: (C) 2025 Deskflow Developers
+ * SPDX-FileCopyrightText: (C) 2025, 2026 Deskflow Developers
  * SPDX-FileCopyrightText: (C) 2012 - 2016, 2026 Synergy App Ltd
  * SPDX-FileCopyrightText: (C) 2002 Chris Schoeneman
  * SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception
@@ -48,6 +48,19 @@ public:
   //@{
 
   void onInfoChanged();
+  //! Whether this proxy represents a protocol version with the Caps extension.
+  virtual bool supportsGlobalCaps() const
+  {
+    return false;
+  }
+  //! Accept the advertised capability; unsupported protocol proxies do nothing.
+  virtual void acceptGlobalCaps()
+  {
+  }
+  //! Send a local lock proposal with its session sequence when supported.
+  virtual void proposeCapsLock(bool, uint32_t)
+  {
+  }
   bool onGrabClipboard(ClipboardID);
   void onClipboardChanged(ClipboardID, const IClipboard *);
 
@@ -61,6 +74,10 @@ protected:
     Disconnect
   };
 
+  Client *client() const
+  {
+    return m_client;
+  }
   virtual ConnectionResult parseHandshakeMessage(const uint8_t *code);
   virtual ConnectionResult parseMessage(const uint8_t *code);
   void keyDown(uint16_t id, uint16_t mask, uint16_t button, const std::string &lang);

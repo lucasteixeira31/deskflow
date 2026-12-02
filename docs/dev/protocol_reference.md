@@ -292,6 +292,7 @@ A modifier (modifier mask) represents the state of modifier keys (like Shift, Co
 | **1.6** | Jan 2014 | Synergy | Clipboard streaming | 1.6+ |
 | **1.7** | Sep 2021 | Synergy | Secure input notifications | 1.7+ |
 | **1.8** | Nov 2021 | Synergy | Language synchronization | 1.8+ |
+| **1.9** | Prepared contribution; not a released application version | Deskflow contribution | Optional negotiated global Caps Lock | Downgrade to 1.8 without Caps extension |
 
 ### Version Migration Guide
 
@@ -513,6 +514,104 @@ The @ref ServerProxy class provides a reference implementation demonstrating:
 - Connection management
 - Input event processing
 
+
+## Experimental optional global Caps Lock
+
+This extension is opt-in and is implemented by protocol 1.9 proxies. It is
+separate from X11 key mapping: keeping the local lock unchanged while resolving
+ordinary keys is necessary even when participants have converged. The extension
+is experimental; interoperability of its capability identifiers still requires
+upstream review. It does not depend on clipboard sharing.
+
+### Process configuration and capability negotiation
+
+Global synchronization is disabled by default. Both processes must have
+`DESKFLOW_SYNCFIX_GLOBAL_CAPS=1` (the exact string `1`). Other values, including
+`0`, or an absent variable do not enable it. For a laboratory invocation, set
+this variable independently for the existing server and client commands:
+
+```sh
+env DESKFLOW_SYNCFIX_GLOBAL_CAPS=1 deskflow-core server
+env DESKFLOW_SYNCFIX_GLOBAL_CAPS=1 deskflow-core client
+```
+
+To leave synchronization disabled, omit the variable from each process's
+environment. These examples do not change TLS settings or configure a host.
+Configuration is evaluated by the process; live revocation or renegotiation is
+not a supported configuration workflow demonstrated by the current tests.
+
+A connection must negotiate protocol 1.9 before this extension is available.
+`ClientProxy1_9` and `ServerProxy1_9` inherit the ordinary 1.8 behavior; the 1.8
+proxies themselves do not advertise or accept the Caps extension. The client
+responds using the lower supported version. A 1.9 client with a 1.8 server, or a
+1.8 client with a 1.9 server, keeps normal 1.8 messages and independent locks,
+even if the 1.9 process opted in. Version 1.9 alone never enables synchronization.
+
+The server adds the `XCPL` capability identifier and value `1` to its existing
+`DSOP` option list only after opt-in and a successful local lock-state query.
+After the normal handshake, an opted-in client with local support explicitly
+accepts version one using `XCAC`. A peer that ignores the unknown `DSOP` option
+continues the existing protocol without global lock synchronization. An offer
+alone is not an agreement and must not cause `XCPS` or `XCST` traffic.
+
+### Extension messages
+
+The existing framing prefixes each message with its length. Integers below use
+the existing network byte order; body sizes exclude the four-byte message tag.
+
+| Tag | Direction | Body | Exact body size |
+|---|---|---|---|
+| `XCAC` | Client to server | Capability version (`uint32`, value `1`) | 4 bytes |
+| `XCPS` | Client to server | Desired state (`uint8`, `0` or `1`), proposal sequence (`uint32`, nonzero) | 5 bytes |
+| `XCST` | Server to client | Authoritative state (`uint8`, `0` or `1`), this client's acknowledged sequence (`uint32`) | 5 bytes |
+
+The parsers check exact body size, state range, capability version and
+negotiation state. Invalid traffic is not an authorized lock-state update;
+unknown or rejected messages follow the existing parser/session handling.
+These checks do not replace the transport's authentication or confidentiality.
+
+### Authority, confirmation and lifecycle
+
+The server supplies the initial authoritative state with acknowledgment zero
+on a new negotiated connection. A client numbers local proposals, skipping
+zero. The server ignores duplicate and half-range-old serials on the ordered
+transport, applies the lock locally, then publishes the resulting state to each
+negotiated client with that client's own acknowledgment. A client applies only
+an acknowledgment matching its latest local proposal sequence. This is server
+ordering, not distributed consensus.
+
+The X11 implementation uses `XkbGetState` and `XkbLockModifiers`, synchronizes
+with X11 and reads back the result. Applying an already matching lock is
+idempotent. XKB lock notifications with keycode zero do not generate another
+proposal, preventing remote updates from echoing. This filter also excludes
+other programmatic changes with zero keycode; it is not a claim that every
+application-initiated lock change is globally propagated.
+
+After the initial state has been applied, forwarded Caps Lock down/repeat events
+are suppressed to avoid toggling a lock that the state channel already applied.
+Cleanup removes local handlers and resets proposal/readiness state. A new
+connection starts a fresh sequence and obtains the server's current state.
+Clients without a negotiated capability retain their independent lock state.
+
+### Scope and review boundaries
+
+The demonstrated scope is Linux/X11/XKB with US and Brazilian layouts in
+independent virtual displays. XKB indicators do not prove physical LED behavior.
+Windows, macOS, Wayland and the non-XKB fallback are not experimentally
+homologated by these tests. Protocol compatibility with old peers does not
+establish complete keyboard correctness for mismatched independent lock states.
+Application-level shortcut effects and physical-network/TLS behavior require
+separate evidence. TLS-disabled fixtures belong only to isolated laboratories.
+
+Autorepeat quantity remains variable in upstream and the integrated solution.
+`DKRP` messages are distinct from characters delivered by native X11 repeat;
+this extension does not implement an independent autorepeat correction.
+
+Protocol 1.9 is distinct from the application's release version. The protocol
+minor is incremented here; the root CMake version fallback and version tags are
+not changed automatically. ProtocolTypes.h also recommends increasing the
+application version, whose release ownership and timing require a human/release
+decision. This document does not assert an upstream exemption or a release.
 
 ## Contributing
 

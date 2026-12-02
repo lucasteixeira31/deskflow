@@ -867,7 +867,12 @@ Display *XWindowsComputer::openDisplay(const char *displayName)
       if (XkbQueryExtension(display, &opcode, &m_xkbEventBase, &firstError, &major, &minor)) {
         m_xkb = true;
         XkbSelectEvents(display, XkbUseCoreKbd, XkbMapNotifyMask, XkbMapNotifyMask);
-        XkbSelectEventDetails(display, XkbUseCoreKbd, XkbStateNotifyMask, XkbGroupStateMask, XkbGroupStateMask);
+        constexpr auto stateEvents = XkbGroupStateMask | XkbModifierLockMask;
+        XkbSelectEventDetails(display, XkbUseCoreKbd, XkbStateNotify, stateEvents, stateEvents);
+        XkbStateRec state{};
+        if (XkbGetState(display, XkbUseCoreKbd, &state) == Success) {
+          m_lastCapsLock = (state.locked_mods & LockMask) != 0;
+        }
       }
     }
   }
@@ -1302,10 +1307,25 @@ void XWindowsComputer::handleSystemEvent(const Event &event)
         refreshKeyboard(xevent);
         return;
 
-      case XkbStateNotify:
+      case XkbStateNotify: {
+        const auto &state = xkbEvent->state;
+        if (state.changed & XkbModifierLockMask) {
+          const bool enabled = (state.locked_mods & LockMask) != 0;
+          const bool changed = enabled != m_lastCapsLock;
+          m_lastCapsLock = enabled;
+          // XKB protocol requests set keycode to zero. Do not echo local
+          // applications of an authoritative remote lock state.
+          if (changed && state.keycode != 0) {
+            sendEvent(enabled ? EventTypes::CapsLockOn : EventTypes::CapsLockOff);
+          }
+        }
+        if (!(state.changed & XkbGroupStateMask)) {
+          return;
+        }
         LOG_INFO("group change: %d", xkbEvent->state.group);
         m_keyState->setActiveGroup(xkbEvent->state.group);
         return;
+      }
 
       default:
         return;
@@ -1889,6 +1909,38 @@ bool XWindowsComputer::grabMouseAndKeyboard()
 
   LOG_VERBOSE("grabbed pointer and keyboard");
   return true;
+}
+
+bool XWindowsComputer::readCapsLock(bool &enabled) const
+{
+#if HAVE_XKB_EXTENSION
+  if (m_xkb) {
+    XkbStateRec state{};
+    if (XkbGetState(m_display, XkbUseCoreKbd, &state) == Success) {
+      enabled = (state.locked_mods & LockMask) != 0;
+      return true;
+    }
+  }
+#endif
+  return false;
+}
+
+bool XWindowsComputer::lockCapsLock(bool enabled)
+{
+#if HAVE_XKB_EXTENSION
+  bool current = false;
+  if (readCapsLock(current)) {
+    if (current != enabled) {
+      if (!XkbLockModifiers(m_display, XkbUseCoreKbd, LockMask, enabled ? LockMask : 0)) {
+        return false;
+      }
+      XSync(m_display, False);
+      return readCapsLock(current) && current == enabled;
+    }
+    return true;
+  }
+#endif
+  return false;
 }
 
 void XWindowsComputer::refreshKeyboard(XEvent *event)
